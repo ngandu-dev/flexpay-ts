@@ -4,8 +4,6 @@ Version 3 moves mobile-money and card collections to FlexPay's corporate API and
 client, status, and response contracts. This guide covers migration from version 2. Current usage
 examples are in the [README](README.md).
 
-The release is being prepared. `package.json` remains at 2.0.5, and the major Changeset is unapplied.
-
 ## Configure explicit destinations
 
 Replace positional merchant/token arguments with a `Credential` object and a required `BaseUrl`.

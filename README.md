@@ -9,11 +9,10 @@ This package requires Node.js 24 or newer and ships ESM, CommonJS, and TypeScrip
 ## Installation
 
 ```sh
-npm install @ngandu-dev/flexpay
+npm install @ngandu-dev/flexpay@^3
 ```
 
-These examples target unreleased version 3.0.0. The install command currently installs version 2;
-use a local build of this checkout to review the version 3 API. The major Changeset remains unapplied.
+These examples use the version 3 API.
 For version 2 migration steps, see [UPGRADE_3.0.0.md](UPGRADE_3.0.0.md).
 
 ## Configure a client

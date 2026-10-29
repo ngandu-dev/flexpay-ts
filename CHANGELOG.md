@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased (planned 3.0.0)
+## 3.0.0
 
 ### Breaking changes
 
@@ -23,8 +23,6 @@
 ### Security
 
 - Update Zod to 4.6.7 and Vitest/coverage to 5.0.5, clearing the dependency audit findings.
-
-The major Changeset remains pending for review. No version, tag, or package has been published.
 
 ## 2.0.5
 
