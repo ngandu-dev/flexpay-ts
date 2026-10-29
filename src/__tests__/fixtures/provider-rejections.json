@@ -1,0 +1,34 @@
+{
+  "context": {
+    "observedOn": "2026-10-29",
+    "scope": "Rejection-only live probes; no payment was initiated. These observations do not establish payment success, successful check-response shape, or credential validity.",
+    "paymentEndpoint": "https://corporateapi.flexpay.cd/api/rest/v1/paymentService",
+    "checkEndpoint": "https://apicheck.flexpaie.com/api/rest/v1/check/{orderNumber}",
+    "paymentProbeBodies": {
+      "mobile": {
+        "type": "1"
+      },
+      "card": {
+        "type": "2"
+      }
+    },
+    "orderNumber": "SMOKE-NONEXISTENT-4193e49901d2461e85eecb9e156f7ed1",
+    "httpStatus": 200,
+    "contentType": "application/json"
+  },
+  "mobile": {
+    "code": "1",
+    "message": "The callbackUrl parameter is required",
+    "orderNumber": ""
+  },
+  "card": {
+    "code": "1",
+    "message": "The currency parameter is required",
+    "orderNumber": ""
+  },
+  "check": {
+    "code": "1",
+    "message": "Transaction with code SMOKE-NONEXISTENT-4193e49901d2461e85eecb9e156f7ed1 not found",
+    "transaction": null
+  }
+}

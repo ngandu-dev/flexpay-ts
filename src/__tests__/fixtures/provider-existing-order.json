@@ -1,0 +1,23 @@
+{
+  "context": {
+    "observedOn": "2026-10-29",
+    "scope": "An authorized read-only check of an existing card order returned lookup code 0 and transaction status 4 with a declined-by-operator message. This does not establish a global meaning for status 4, a paid status-0 transaction, or the provider's pending-status code.",
+    "anonymization": "The original order/reference and its occurrence in the message are replaced with OBSERVED-CARD-ORDER. The timestamp is synthetic and retains the observed format. No credential or original order identifier is stored.",
+    "orderNumber": "OBSERVED-CARD-ORDER",
+    "httpStatus": 200,
+    "contentType": "application/json"
+  },
+  "response": {
+    "code": "0",
+    "message": "Transaction with code OBSERVED-CARD-ORDER was declined by the operator",
+    "transaction": {
+      "reference": "OBSERVED-CARD-ORDER",
+      "amount": "1.0",
+      "amountCustomer": "1.02",
+      "currency": "USD",
+      "createdAt": "2026-01-02 03:04:05",
+      "status": "4",
+      "channel": "visa"
+    }
+  }
+}

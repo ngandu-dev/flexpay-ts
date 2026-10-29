@@ -21,7 +21,8 @@
   },
   "files": [
     "dist",
-    "README.md"
+    "README.md",
+    "UPGRADE_3.0.0.md"
   ],
   "scripts": {
     "build": "tsup --minify",
@@ -56,19 +57,19 @@
   "homepage": "https://github.com/ngandu-dev/flexpay-ts#readme",
   "description": "FlexPay API TypeScript client",
   "dependencies": {
-    "zod": "^4.5.4"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@arethetypeswrong/cli": "^0.18.5",
     "@biomejs/biome": "^2.5.12",
     "@changesets/cli": "^3.0.2",
     "@types/node": "^26.5.0",
-    "@vitest/coverage-v8": "^5.0.0",
+    "@vitest/coverage-v8": "^5.0.5",
     "husky": "^9.1.7",
     "publint": "^0.3.24",
     "tsup": "^8.5.1",
     "typescript": "^6.0.3",
-    "vitest": "^5.0.0",
+    "vitest": "^5.0.5",
     "vite": "8.2.4"
   },
   "overrides": {

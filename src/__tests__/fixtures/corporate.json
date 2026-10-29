@@ -1,0 +1,102 @@
+{
+  "mobileAccepted": {
+    "code": "0",
+    "message": "Payment request accepted",
+    "orderNumber": "corporate-mobile-001"
+  },
+  "cardAccepted": {
+    "code": "0",
+    "message": "Payment request accepted",
+    "orderNumber": "corporate-card-001",
+    "url": "https://corporateapi.flexpay.cd/gwvisa/corporate-card-001"
+  },
+  "rejected": {
+    "code": "1",
+    "message": "Payment request rejected",
+    "orderNumber": null
+  },
+  "callbackSucceeded": {
+    "reference": "CORPORATE-SEED-001",
+    "amount": "10.0",
+    "amountCustomer": "10.2",
+    "currency": "USD",
+    "createdAt": "29-10-2026 10:00:00",
+    "orderNumber": "corporate-order-001",
+    "channel": "mpesa",
+    "code": "0",
+    "phone": "243810000001",
+    "provider_reference": "provider-seed-001"
+  },
+  "callbackFailed": {
+    "reference": "CORPORATE-SEED-001",
+    "amount": "10.0",
+    "amountCustomer": "10.2",
+    "currency": "USD",
+    "createdAt": "29-10-2026 10:00:00",
+    "orderNumber": "corporate-order-001",
+    "channel": "mpesa",
+    "code": "17",
+    "phone": "243810000002",
+    "provider_reference": null
+  },
+  "checkSucceeded": {
+    "code": "0",
+    "message": "Lookup accepted",
+    "transaction": {
+      "reference": "CORPORATE-SEED-001",
+      "amount": "10.0",
+      "amountCustomer": "10.2",
+      "currency": "USD",
+      "createdAt": "29-10-2026 10:00:00",
+      "orderNumber": "corporate-order-001",
+      "channel": "mpesa",
+      "status": "0"
+    }
+  },
+  "checkFailed": {
+    "code": "0",
+    "message": "Lookup accepted",
+    "transaction": {
+      "reference": "CORPORATE-SEED-001",
+      "amount": "10.0",
+      "amountCustomer": "10.2",
+      "currency": "USD",
+      "createdAt": "29-10-2026 10:00:00",
+      "orderNumber": "corporate-order-001",
+      "channel": "mpesa",
+      "status": "1"
+    }
+  },
+  "checkPending": {
+    "code": "0",
+    "message": "Simulator pending; upstream code not confirmed",
+    "transaction": {
+      "reference": "CORPORATE-SEED-001",
+      "amount": "10.0",
+      "amountCustomer": "10.2",
+      "currency": "USD",
+      "createdAt": "29-10-2026 10:00:00",
+      "orderNumber": "corporate-order-001",
+      "channel": "mpesa",
+      "status": "2"
+    }
+  },
+  "checkUnknown": {
+    "code": "0",
+    "message": "Unknown provider code",
+    "transaction": {
+      "reference": "CORPORATE-SEED-001",
+      "amount": "10.0",
+      "amountCustomer": "10.2",
+      "currency": "USD",
+      "createdAt": "29-10-2026 10:00:00",
+      "orderNumber": "corporate-order-001",
+      "channel": "mpesa",
+      "status": "987"
+    }
+  },
+  "checkMissing": {
+    "code": "1",
+    "message": "Not found"
+  }
+}

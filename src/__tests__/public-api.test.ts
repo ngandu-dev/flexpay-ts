@@ -1,67 +1,87 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import type {
-  BaseUrls,
-  CardRequest,
-  CardResponse,
-  CheckResponse,
-  Currency,
-  EnvironmentType,
-  MobileRequest,
-  MobileResponse,
-  PayoutRequest,
-  PayoutResponse,
-  Transaction,
-} from "../index";
+import * as api from "../index";
 import {
-  CardRequestSchema,
-  CardResponseSchema,
-  CheckResponseSchema,
+  type BaseUrl,
+  BaseUrlSchema,
+  type CallbackResponse,
+  CallbackResponseSchema,
+  type CardRequest,
+  type CardResponse,
+  type CheckResponse,
   Client,
-  CurrencySchema,
-  Environment,
-  MobileRequestSchema,
-  MobileResponseSchema,
-  PayoutRequestSchema,
-  PayoutResponseSchema,
+  type Credential,
+  CredentialSchema,
+  type Currency,
+  type MobileRequest,
+  type MobileResponse,
+  type PayoutRequest,
+  type PayoutResponse,
   Status,
   StatusSchema,
-  TransactionSchema,
+  type Transaction,
+  parseCallback,
+  productionBaseUrl,
 } from "../index";
 
 describe("public API", () => {
-  it("exports the runtime API from the package root", () => {
+  it("exports explicit configuration, operations, and callback parsing", () => {
     expect(Client).toBeTypeOf("function");
-    expect(Environment).toBeTypeOf("function");
-    expect(Status.SUCCESS).toBe(0);
-    expect(StatusSchema.parse("0")).toBe(Status.SUCCESS);
-    expect(CurrencySchema.parse("CDF")).toBe("CDF");
-
-    expect([
-      CardRequestSchema,
-      CardResponseSchema,
-      CheckResponseSchema,
-      MobileRequestSchema,
-      MobileResponseSchema,
-      PayoutRequestSchema,
-      PayoutResponseSchema,
-      TransactionSchema,
-    ]).toHaveLength(8);
+    expect(BaseUrlSchema.parse(productionBaseUrl)).toEqual(productionBaseUrl);
+    expect(CredentialSchema.parse({ merchant: "TEST", token: "test-token" })).toBeDefined();
+    expect(CallbackResponseSchema).toBeDefined();
+    expect(parseCallback).toBeTypeOf("function");
+    expect(api).not.toHaveProperty("Environment");
+    expect(api).not.toHaveProperty("Type");
+    expect(Client.prototype).not.toHaveProperty("pay");
+    expect(Client.prototype).not.toHaveProperty("isSuccessful");
+    expect(Client.prototype).not.toHaveProperty("handleCallback");
   });
 
-  it("exports the public TypeScript vocabulary", () => {
+  it("exports schema-derived readonly vocabulary with Status-only fields", () => {
     expectTypeOf<Currency>().toEqualTypeOf<"USD" | "CDF">();
-    expectTypeOf<EnvironmentType>().toEqualTypeOf<"prod" | "dev">();
-    expectTypeOf<BaseUrls>().toEqualTypeOf<{ apiBaseUrl?: string; cardBaseUrl?: string }>();
-
-    expectTypeOf<CardRequest>().toBeObject();
-    expectTypeOf<CardResponse>().toBeObject();
-    expectTypeOf<CheckResponse>().toBeObject();
+    expectTypeOf<BaseUrl>().toEqualTypeOf<
+      Readonly<{ payment: string; check: string; payout: string }>
+    >();
+    expectTypeOf<Credential>().toEqualTypeOf<Readonly<{ merchant: string; token: string }>>();
+    expectTypeOf<MobileResponse["code"]>().toEqualTypeOf<Status>();
+    expectTypeOf<CardResponse["code"]>().toEqualTypeOf<Status>();
+    expectTypeOf<PayoutResponse["code"]>().toEqualTypeOf<Status>();
+    expectTypeOf<CallbackResponse["code"]>().toEqualTypeOf<Status>();
+    expectTypeOf<CheckResponse["code"]>().toEqualTypeOf<Status>();
+    expectTypeOf<Transaction["status"]>().toEqualTypeOf<Status>();
+    expectTypeOf<MobileResponse["accepted"]>().toEqualTypeOf<boolean>();
+    expectTypeOf<CallbackResponse["successful"]>().toEqualTypeOf<boolean>();
+    expectTypeOf<CheckResponse["successful"]>().toEqualTypeOf<boolean>();
     expectTypeOf<MobileRequest>().toBeObject();
-    expectTypeOf<MobileResponse>().toBeObject();
-    expectTypeOf<MobileResponse["providerReference"]>().toEqualTypeOf<string | null>();
+    expectTypeOf<CardRequest>().toBeObject();
     expectTypeOf<PayoutRequest>().toBeObject();
-    expectTypeOf<PayoutResponse>().toBeObject();
-    expectTypeOf<Transaction>().toBeObject();
   });
+
+  it.each([0, "0", 1, "1", 2, "987", -1])(
+    "preserves provider code %j in immutable Status",
+    (value) => {
+      const status = StatusSchema.parse(value);
+
+      expect(status).toBeInstanceOf(Status);
+      expect(status.value).toBe(Number(value));
+      expect(status.isSuccessful()).toBe(Number(value) === 0);
+      expect(status.isFailure()).toBe(Number(value) === 1);
+      expect(Object.isFrozen(status)).toBe(true);
+    },
+  );
+
+  it.each(["", " ", "00", "-0", "success", 0.5, null, true, Number.POSITIVE_INFINITY])(
+    "rejects invalid provider status %j",
+    (value) => {
+      expect(() => StatusSchema.parse(value)).toThrow();
+    },
+  );
+
+  it.each([0.5, Number.NaN, Number.POSITIVE_INFINITY, Number.MAX_SAFE_INTEGER + 1])(
+    "guards direct Status construction for %j",
+    (value) => {
+      expect(() => new Status(value)).toThrow("safe integer");
+    },
+  );
 });

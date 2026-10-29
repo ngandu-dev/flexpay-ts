@@ -1,557 +1,309 @@
-import fs from "node:fs";
-import path from "node:path";
+import { type Mock, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
-import { beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
+import {
+  type CardRequest,
+  type CardResponse,
+  Client,
+  type MobileRequest,
+  type MobileResponse,
+  NetworkException,
+  Status,
+  parseCallback,
+  productionBaseUrl,
+} from "../index";
+import seeds from "./fixtures/corporate.json";
 
-import { Client } from "../client";
-import type { CardResponse, MobileResponse } from "../schemas";
+const mobile = {
+  amount: 10,
+  currency: "USD",
+  phone: "243810000001",
+  reference: "CORPORATE-SEED-001",
+  callbackUrl: "http://localhost:9000/callback",
+} satisfies MobileRequest;
 
-function loadFixture(name: string): unknown {
-  const p = path.resolve(__dirname, "fixtures", name);
-  const raw = fs.readFileSync(p, "utf-8");
-  return JSON.parse(String(raw));
-}
+const card = {
+  amount: 10,
+  currency: "USD",
+  reference: "CORPORATE-SEED-001",
+  callbackUrl: "http://localhost:9000/callback",
+  approveUrl: "http://localhost:9000/approve",
+  cancelUrl: "http://localhost:9000/cancel",
+  declineUrl: "http://localhost:9000/decline",
+} satisfies CardRequest;
 
-function mockFetchWithResponse(
-  body: unknown,
-  init?: { status?: number; headers?: Record<string, string> },
-) {
-  const { status = 200, headers = { "Content-Type": "application/json" } } = init ?? {};
-  const payload = typeof body === "string" ? body : JSON.stringify(body);
-  const response = new Response(payload, { headers, status });
-  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(response));
-}
-
-describe("Client", () => {
+describe("corporate client", () => {
   let client: Client;
+  let http: Mock<typeof globalThis.fetch>;
 
   beforeEach(() => {
-    vi.restoreAllMocks();
-    client = new Client("ZONDO", "token");
+    http = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new Error("Unexpected fetch"));
+    client = new Client({ merchant: "TESTMERCHANT", token: "test-token" }, productionBaseUrl, http);
   });
 
-  it("should create a card payment", async () => {
-    mockFetchWithResponse(loadFixture("card_success.json"));
-    const response = await client.card({
-      amount: 1,
-      approveUrl: "http://localhost:8000/approve",
-      callbackUrl: "http://localhost:8000/callback",
-      cancelUrl: "http://localhost:8000/cancel",
-      currency: "USD",
-      declineUrl: "http://localhost:8000/decline",
-      description: "test",
-      homeUrl: "http://localhost:8000/home",
-      reference: "ref",
-    });
+  function respond(body: unknown): void {
+    http.mockImplementation(async () => Response.json(body));
+  }
 
-    expect(client.isSuccessful(response)).toBe(true);
-    expect(response.orderNumber).toBe("O42iABI27568020268434827");
-    expect(response.url).toBe(
-      "https://gwvisa.flexpay.cd/checkout/bbba6b699af8a70e9cfa010d6d12dba5_670d206b7defb",
-    );
-  });
+  it("sends exact mobile wire fields and reports initiation acceptance", async () => {
+    respond(seeds.mobileAccepted);
+    const response = await client.mobile(mobile);
 
-  it("should create a payout", async () => {
-    mockFetchWithResponse(loadFixture("payout_success.json"));
-    const response = await client.payout({
-      amount: 10,
-      callbackUrl: "http://localhost:8000/callback",
-      currency: "USD",
-      phone: "243123456789",
-      reference: "ref",
-    });
-
-    expect(client.isSuccessful(response)).toBe(true);
-    expect(response.message).toBe("Transaction envoyée avec succès.");
-    expect(response.orderNumber).toBe("SQeCGunXEGnr243815877848");
-  });
-
-  it("should check payment status", async () => {
-    mockFetchWithResponse(loadFixture("check_success.json"));
-    const response = await client.check("some_order_number");
-
-    expect(client.isSuccessful(response)).toBe(true);
-    expect(response.transaction).toBeTruthy();
-    expect(response.transaction?.status).toBe(1);
-    expect(response.transaction?.reference).toBe("test");
-  });
-
-  it("should handle payment status errors", async () => {
-    mockFetchWithResponse(loadFixture("check_error.json"));
-    const response = await client.check("not_found");
-
-    expect(client.isSuccessful(response)).toBe(false);
-    expect(response.transaction).toBeNull();
-  });
-
-  it("should create a mobile payment", async () => {
-    mockFetchWithResponse(loadFixture("mobile_success.json"));
-    const response = await client.mobile({
-      amount: 10,
-      callbackUrl: "http://localhost:8000/callback",
-      currency: "USD",
-      phone: "243123456789",
-      reference: "ref",
-    });
-
-    expect(client.isSuccessful(response)).toBe(true);
-    expect(response.orderNumber).toBe("DtX9SmCYojWW243123456789");
-  });
-
-  it("should handle webhooks", () => {
-    const data = loadFixture("response_success.json");
-    const response = client.handleCallback(data);
-
-    expect(client.isSuccessful(response)).toBe(true);
-    expect(response.reference).toBe("ZDN000003");
-    expect(response.orderNumber).toBe("UBGC8s9L3VBm243815877848");
-  });
-
-  it("should handle card payment errors", async () => {
-    mockFetchWithResponse(loadFixture("card_error.json"));
-    const response = await client.card({
-      amount: 1,
-      approveUrl: "http://localhost:8000/approve",
-      callbackUrl: "http://localhost:8000/callback",
-      cancelUrl: "http://localhost:8000/cancel",
-      currency: "USD",
-      declineUrl: "http://localhost:8000/decline",
-      description: "test",
-      homeUrl: "http://localhost:8000/home",
-      reference: "ref",
-    });
-
-    expect(client.isSuccessful(response)).toBe(false);
-    expect(response.orderNumber).toBeNull();
-    expect(response.url).toBeNull();
-  });
-
-  it("should handle mobile payment errors", async () => {
-    mockFetchWithResponse(loadFixture("mobile_error.json"));
-    const response = await client.mobile({
-      amount: 10,
-      callbackUrl: "http://localhost:8000/callback",
-      currency: "USD",
-      phone: "243123456789",
-      reference: "ref",
-    });
-
-    expect(client.isSuccessful(response)).toBe(false);
-    expect(response.reference).toBeNull();
-    expect(response.orderNumber).toBeNull();
-  });
-
-  it("should handle payout errors", async () => {
-    mockFetchWithResponse({
-      code: "1",
-      message: "Transaction failed",
-      orderNumber: null,
-    });
-    const response = await client.payout({
-      amount: 10,
-      callbackUrl: "http://localhost:8000/callback",
-      currency: "USD",
-      phone: "243123456789",
-      reference: "ref",
-    });
-
-    expect(client.isSuccessful(response)).toBe(false);
-    expect(response.orderNumber).toBeNull();
-  });
-
-  it("should handle network errors with retry", async () => {
-    let callCount = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() => {
-        callCount++;
-        if (callCount < 3) {
-          return Promise.reject(new Error("Network error"));
-        }
-        return Promise.resolve(
-          new Response(JSON.stringify(loadFixture("mobile_success.json")), {
-            headers: { "Content-Type": "application/json" },
-            status: 200,
-          }),
-        );
-      }),
-    );
-
-    const response = await client.mobile({
-      amount: 10,
-      callbackUrl: "http://localhost:8000/callback",
-      currency: "USD",
-      phone: "243123456789",
-      reference: "ref",
-    });
-
-    expect(callCount).toBe(3);
-    expect(client.isSuccessful(response)).toBe(true);
-  });
-
-  it("should handle 401 unauthorized errors", async () => {
-    mockFetchWithResponse(
-      {
-        error: "unauthorized",
-        message: "Unauthorized access",
-      },
-      { status: 401 },
-    );
-
-    await expect(
-      client.mobile({
-        amount: 10,
-        callbackUrl: "http://localhost:8000/callback",
-        currency: "USD",
-        phone: "243123456789",
-        reference: "ref",
-      }),
-    ).rejects.toThrow("Unauthorized access");
-  });
-
-  it("should handle 400 bad request errors", async () => {
-    mockFetchWithResponse(
-      {
-        error: "bad_request",
-        message: "Invalid request parameters",
-      },
-      { status: 400 },
-    );
-
-    await expect(
-      client.card({
-        amount: 1,
-        approveUrl: "http://localhost:8000/approve",
-        callbackUrl: "http://localhost:8000/callback",
-        cancelUrl: "http://localhost:8000/cancel",
-        currency: "USD",
-        declineUrl: "http://localhost:8000/decline",
-        description: "test",
-        homeUrl: "http://localhost:8000/home",
-        reference: "ref",
-      }),
-    ).rejects.toThrow("Invalid request parameters");
-  });
-
-  it("should handle 500 server errors with retry", async () => {
-    let callCount = 0;
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockImplementation(() => {
-        callCount++;
-        return Promise.resolve(
-          new Response(
-            JSON.stringify({
-              error: "server_error",
-              message: "Internal server error",
-            }),
-            {
-              headers: { "Content-Type": "application/json" },
-              status: 500,
-            },
-          ),
-        );
-      }),
-    );
-
-    await expect(
-      client.payout({
-        amount: 10,
-        callbackUrl: "http://localhost:8000/callback",
-        currency: "USD",
-        phone: "243123456789",
-        reference: "ref",
-      }),
-    ).rejects.toThrow("Internal server error");
-
-    expect(callCount).toBe(4); // Initial + 3 retries
-  });
-
-  it("should route mobile payment through pay method", async () => {
-    mockFetchWithResponse(loadFixture("mobile_success.json"));
-    const response = await client.pay({
-      amount: 10,
-      callbackUrl: "http://localhost:8000/callback",
-      currency: "USD",
-      phone: "243123456789",
-      reference: "ref",
-    });
-
-    expect(client.isSuccessful(response)).toBe(true);
     expectTypeOf(response).toEqualTypeOf<MobileResponse>();
-    expect(response.orderNumber).toBe("DtX9SmCYojWW243123456789");
+    expect(response.code).toBeInstanceOf(Status);
+    expect(response.accepted).toBe(true);
+    expect(response.orderNumber).toBe("corporate-mobile-001");
+    expect(response).not.toHaveProperty("successful");
+    expect(response).not.toHaveProperty("amountCustomer");
+    expect(Object.isFrozen(response)).toBe(true);
+    expect(http).toHaveBeenCalledExactlyOnceWith(`${productionBaseUrl.payment}/paymentService`, {
+      method: "POST",
+      redirect: "manual",
+      signal: expect.any(AbortSignal),
+      headers: {
+        Accept: "application/json",
+        Authorization: "Bearer test-token",
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        merchant: "TESTMERCHANT",
+        type: "1",
+        amount: 10,
+        currency: "USD",
+        phone: "243810000001",
+        reference: "CORPORATE-SEED-001",
+        callback_url: "http://localhost:9000/callback",
+      }),
+    });
   });
 
-  it("should route card payment through pay method", async () => {
-    mockFetchWithResponse(loadFixture("card_success.json"));
-    const response = await client.pay({
-      amount: 1,
-      approveUrl: "http://localhost:8000/approve",
-      callbackUrl: "http://localhost:8000/callback",
-      cancelUrl: "http://localhost:8000/cancel",
-      currency: "USD",
-      declineUrl: "http://localhost:8000/decline",
-      description: "test",
-      homeUrl: "http://localhost:8000/home",
-      reference: "ref",
-    });
+  it("sends exact card wire fields without body credentials or legacy fields", async () => {
+    respond(seeds.cardAccepted);
+    const response = await client.card(card);
 
-    expect(client.isSuccessful(response)).toBe(true);
     expectTypeOf(response).toEqualTypeOf<CardResponse>();
-    expect(response.orderNumber).toBe("O42iABI27568020268434827");
-  });
-
-  it("should throw error for unsupported request shape in pay method", async () => {
-    await expect(
-      client.pay({
-        amount: 10,
-        callbackUrl: "http://localhost:8000/callback",
-        currency: "USD",
-        reference: "ref",
-      } as any),
-    ).rejects.toThrow("Unsupported request shape");
-  });
-
-  it("should validate mobile request parameters", async () => {
-    await expect(
-      client.mobile({
-        amount: -1, // Invalid amount
-        callbackUrl: "http://localhost:8000/callback",
-        currency: "USD",
-        phone: "243123456789",
-        reference: "ref",
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("should validate phone number length", async () => {
-    await expect(
-      client.mobile({
-        amount: 10,
-        callbackUrl: "http://localhost:8000/callback",
-        currency: "USD",
-        phone: "24312345", // Too short
-        reference: "ref",
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("should validate card request parameters", async () => {
-    await expect(
-      client.card({
-        amount: 1,
-        approveUrl: "http://localhost:8000/approve",
-        callbackUrl: "http://localhost:8000/callback",
-        cancelUrl: "http://localhost:8000/cancel",
-        currency: "USD",
-        declineUrl: "http://localhost:8000/decline",
-        description: "test",
-        homeUrl: "http://localhost:8000/home",
-        reference: "", // Empty reference
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("should validate card reference length", async () => {
-    await expect(
-      client.card({
-        amount: 1,
-        approveUrl: "http://localhost:8000/approve",
-        callbackUrl: "http://localhost:8000/callback",
-        cancelUrl: "http://localhost:8000/cancel",
-        currency: "USD",
-        declineUrl: "http://localhost:8000/decline",
-        description: "test",
-        homeUrl: "http://localhost:8000/home",
-        reference: "a".repeat(26), // Too long (>25 chars)
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("should validate payout parameters", async () => {
-    await expect(
-      client.payout({
-        amount: 0, // Invalid amount
-        callbackUrl: "http://localhost:8000/callback",
-        currency: "USD",
-        phone: "243123456789",
-        reference: "ref",
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("should create client with production environment", () => {
-    const prodClient = new Client("MERCHANT", "token", "prod");
-    expect(prodClient).toBeInstanceOf(Client);
-  });
-
-  it("sends every operation to custom base URLs with the normal transport", async () => {
-    const local = new Client("MERCHANT", "token", "prod", {
-      apiBaseUrl: "http://localhost:8080/api/rest/v1/",
-      cardBaseUrl: "http://localhost:8080/v1.1///",
-    });
-    const mobile = {
-      amount: 10,
-      callbackUrl: "http://localhost:9000/callback",
-      currency: "USD" as const,
-      phone: "243810000001",
-      reference: "local-test",
-    };
-    mockFetchWithResponse(loadFixture("mobile_success.json"));
-    await local.mobile(mobile);
-    expect(fetch).toHaveBeenCalledWith(
-      "http://localhost:8080/api/rest/v1/paymentService",
+    expect(response.accepted).toBe(true);
+    expect(response.url).toBe(seeds.cardAccepted.url);
+    expect(http).toHaveBeenCalledWith(
+      `${productionBaseUrl.payment}/paymentService`,
       expect.objectContaining({
-        method: "POST",
-        headers: expect.objectContaining({ Authorization: "Bearer token" }),
+        body: JSON.stringify({
+          merchant: "TESTMERCHANT",
+          type: "2",
+          amount: 10,
+          currency: "USD",
+          reference: "CORPORATE-SEED-001",
+          callback_url: "http://localhost:9000/callback",
+          approve_url: "http://localhost:9000/approve",
+          cancel_url: "http://localhost:9000/cancel",
+          decline_url: "http://localhost:9000/decline",
+        }),
       }),
     );
-    mockFetchWithResponse(loadFixture("payout_success.json"));
-    await local.payout(mobile);
-    expect(fetch).toHaveBeenCalledWith(
-      "http://localhost:8080/api/rest/v1/merchantPayOutService",
-      expect.objectContaining({ method: "POST" }),
+  });
+
+  it("uses the independent check prefix and encodes the order number", async () => {
+    respond(seeds.checkSucceeded);
+    const response = await client.check("order/with spaces?x=#");
+
+    expect(response.successful).toBe(true);
+    expect(response.transaction?.status).toBeInstanceOf(Status);
+    expect(response.transaction?.amount).toBe(10);
+    expect(response.transaction?.amountCustomer).toBe(10.2);
+    expect(Object.isFrozen(response.transaction)).toBe(true);
+    expect(http).toHaveBeenCalledWith(
+      `${productionBaseUrl.check}/check/order%2Fwith%20spaces%3Fx%3D%23`,
+      expect.objectContaining({ method: "GET", body: undefined }),
     );
-    mockFetchWithResponse(loadFixture("check_success.json"));
-    await local.check("order/with spaces?x=#");
-    expect(fetch).toHaveBeenCalledWith(
-      "http://localhost:8080/api/rest/v1/check/order%2Fwith%20spaces%3Fx%3D%23",
-      expect.objectContaining({ method: "GET" }),
-    );
-    mockFetchWithResponse(loadFixture("card_success.json"));
-    await local.card({
-      ...mobile,
-      description: "Local checkout",
-      approveUrl: "http://localhost/approve",
-      declineUrl: "http://localhost/decline",
-      cancelUrl: "http://localhost/cancel",
-      homeUrl: "http://localhost/",
+  });
+
+  it.each([
+    ["failed", seeds.checkFailed, 1],
+    ["simulator pending", seeds.checkPending, 2],
+    ["unknown", seeds.checkUnknown, 987],
+  ])("does not turn lookup acceptance into a %s payment success", async (_name, seed, value) => {
+    respond(seed);
+    const response = await client.check("order");
+
+    expect(response.code.isSuccessful()).toBe(true);
+    expect(response.transaction?.status.value).toBe(value);
+    expect(response.successful).toBe(false);
+  });
+
+  it.each([seeds.checkMissing, { code: "0" }, { code: "0", transaction: null }])(
+    "requires a transaction for a successful check",
+    async (seed) => {
+      respond(seed);
+      const response = await client.check("missing");
+
+      expect(response.transaction).toBeNull();
+      expect(response.successful).toBe(false);
+    },
+  );
+
+  it("requires lookup success as well as transaction success", async () => {
+    respond({ ...seeds.checkSucceeded, code: "1" });
+    expect((await client.check("order")).successful).toBe(false);
+  });
+
+  it("parses callback reporting without credentials or a client", () => {
+    const response = parseCallback(seeds.callbackSucceeded);
+
+    expect(response.code.value).toBe(0);
+    expect(response.successful).toBe(true);
+    expect(response).toMatchObject({
+      message: "",
+      reference: "CORPORATE-SEED-001",
+      providerReference: "provider-seed-001",
+      amount: 10,
+      amountCustomer: 10.2,
+      phone: "243810000001",
+      currency: "USD",
+      createdAt: "29-10-2026 10:00:00",
+      channel: "mpesa",
     });
-    expect(fetch).toHaveBeenCalledWith(
-      "http://localhost:8080/v1.1/pay",
-      expect.objectContaining({ method: "POST" }),
-    );
+    expect(Object.isFrozen(response)).toBe(true);
+    expect(Object.isFrozen(response.code)).toBe(true);
   });
 
-  it("validates base URLs when constructing the client", () => {
-    expect(() => new Client("MERCHANT", "token", "dev", { apiBaseUrl: "" })).toThrow("Base URLs");
+  it("preserves nonzero callback codes without inventing a failure meaning", () => {
+    const response = parseCallback(seeds.callbackFailed);
+
+    expect(response.code.value).toBe(17);
+    expect(response.code.isFailure()).toBe(false);
+    expect(response.successful).toBe(false);
+  });
+
+  it("reads only the canonical provider_reference callback field", () => {
     expect(
-      () => new Client("MERCHANT", "token", "dev", { cardBaseUrl: "ftp://localhost" }),
-    ).toThrow("Base URLs");
+      parseCallback({ code: "0", providerReference: "legacy-normalized" }).providerReference,
+    ).toBeNull();
+    expect(
+      parseCallback({ code: "0", provider_reference: "wire", providerReference: "legacy" })
+        .providerReference,
+    ).toBe("wire");
   });
 
-  it("should create client with default development environment", () => {
-    const devClient = new Client("MERCHANT", "token");
-    expect(devClient).toBeInstanceOf(Client);
-  });
+  it("does not allow mutation to make derived outcomes stale", () => {
+    const response = parseCallback(seeds.callbackSucceeded);
 
-  it("should handle empty merchant name", () => {
-    expect(() => new Client("", "token")).toThrow();
-  });
-
-  it("should handle empty token", () => {
-    expect(() => new Client("MERCHANT", "")).toThrow();
-  });
-
-  it("should handle non-JSON response", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response("Not JSON", {
-          headers: { "Content-Type": "text/plain" },
-          status: 200,
-        }),
-      ),
-    );
-
-    await expect(
-      client.mobile({
-        amount: 10,
-        callbackUrl: "http://localhost:8000/callback",
-        currency: "USD",
-        phone: "243123456789",
-        reference: "ref",
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("should handle malformed JSON response", async () => {
-    vi.stubGlobal(
-      "fetch",
-      vi.fn().mockResolvedValue(
-        new Response("invalid json", {
-          headers: { "Content-Type": "application/json" },
-          status: 200,
-        }),
-      ),
-    );
-
-    await expect(
-      client.mobile({
-        amount: 10,
-        callbackUrl: "http://localhost:8000/callback",
-        currency: "USD",
-        phone: "243123456789",
-        reference: "ref",
-      }),
-    ).rejects.toThrow();
-  });
-
-  it("should handle callback with provider_reference field", () => {
-    const data = {
-      code: 0,
-      message: "Success",
-      orderNumber: "order-123",
-      provider_reference: "provider-123",
-      reference: "test-ref",
-      url: null,
-    };
-    const response = client.handleCallback(data);
-
-    expect(client.isSuccessful(response)).toBe(true);
-    expect(response.providerReference).toBe("provider-123");
-  });
-
-  it("should handle status as string in response", () => {
-    const data = {
-      code: "0", // String instead of number
-      message: "Success",
-      orderNumber: "order-123",
-      reference: "test-ref",
-    };
-    const response = client.handleCallback(data);
-
-    expect(client.isSuccessful(response)).toBe(true);
-    expect(response.code).toBe(0);
-  });
-
-  it.each(["", " ", "00", "success"])('should reject malformed status code "%s"', (code) => {
-    expect(() =>
-      client.handleCallback({
-        code,
-        message: "Malformed response",
-      }),
-    ).toThrow();
+    expect(Reflect.set(response.code, "value", 1)).toBe(false);
+    expect(Reflect.set(response, "successful", false)).toBe(false);
+    expect(response.code.isSuccessful()).toBe(true);
+    expect(response.successful).toBe(true);
   });
 
   it.each(["", " ", "not-a-number", Number.NaN, Number.POSITIVE_INFINITY])(
-    'should reject invalid transaction amount "%s"',
+    "normalizes invalid response amount %j as an HTTP protocol error",
     async (amount) => {
-      mockFetchWithResponse({
-        code: "0",
-        message: "Success",
-        transaction: {
-          amount,
-          amountCustomer: "1.03",
-          channel: "om",
-          createdAt: "06-05-2024 14:36:02",
-          currency: "USD",
-          reference: "test",
-          status: "0",
-        },
+      respond({
+        ...seeds.checkSucceeded,
+        transaction: { ...seeds.checkSucceeded.transaction, amount },
       });
 
-      await expect(client.check("some_order_number")).rejects.toThrow();
+      await expect(client.check("order")).rejects.toMatchObject({
+        type: "invalid_response",
+        status: 200,
+      });
+      expect(http).toHaveBeenCalledTimes(1);
     },
   );
+
+  it.each(["mobile", "card"] as const)(
+    "reports %s rejection with no accepted collection",
+    async (method) => {
+      respond(seeds.rejected);
+      const response = method === "mobile" ? await client.mobile(mobile) : await client.card(card);
+
+      expect(response.accepted).toBe(false);
+      expect(response.orderNumber).toBeNull();
+    },
+  );
+
+  it("preserves the legacy payout protocol at its explicit endpoint", async () => {
+    respond(seeds.mobileAccepted);
+    const response = await client.payout(mobile);
+
+    expect(response.accepted).toBe(true);
+    expect(http).toHaveBeenCalledWith(
+      `${productionBaseUrl.payout}/merchantPayOutService`,
+      expect.objectContaining({
+        body: JSON.stringify({
+          merchant: "TESTMERCHANT",
+          type: 1,
+          amount: 10,
+          currency: "USD",
+          phone: mobile.phone,
+          reference: mobile.reference,
+          callbackUrl: mobile.callbackUrl,
+        }),
+      }),
+    );
+  });
+
+  it("routes all operations through the supplied BaseUrl", async () => {
+    const local = new Client(
+      { merchant: "TEST", token: "test-token" },
+      {
+        payment: "http://localhost:8080/payments/api/rest/v1/",
+        check: "http://localhost:8080/checks/api/rest/v1/",
+        payout: "http://localhost:8080/payouts/api/rest/v1/",
+      },
+      http,
+    );
+    respond({ code: "1" });
+    await local.card(card);
+    await local.mobile(mobile);
+    await local.payout(mobile);
+    await local.check("order");
+
+    expect(http.mock.calls.map(([url]) => url)).toEqual([
+      "http://localhost:8080/payments/api/rest/v1/paymentService",
+      "http://localhost:8080/payments/api/rest/v1/paymentService",
+      "http://localhost:8080/payouts/api/rest/v1/merchantPayOutService",
+      "http://localhost:8080/checks/api/rest/v1/check/order",
+    ]);
+  });
+
+  it("rejects invalid and obsolete request inputs before any HTTP call", async () => {
+    await expect(client.mobile({ ...mobile, amount: -1 })).rejects.toThrow();
+    await expect(client.mobile({ ...mobile, phone: "243" })).rejects.toThrow();
+    await expect(client.mobile({ ...mobile, phone: "abcdefghijkl" })).rejects.toThrow();
+    await expect(client.card({ ...card, reference: "   " })).rejects.toThrow();
+    await expect(client.mobile({ ...mobile, callbackUrl: "   " })).rejects.toThrow();
+    await expect(client.card({ ...card, approveUrl: "   " })).rejects.toThrow();
+    await expect(client.card({ ...card, reference: "" })).rejects.toThrow();
+    await expect(client.payout({ ...mobile, amount: 0 })).rejects.toThrow();
+    await expect(
+      client.mobile({ ...mobile, description: "removed" } as MobileRequest),
+    ).rejects.toThrow();
+    await expect(
+      client.mobile({ ...mobile, approveUrl: card.approveUrl } as MobileRequest),
+    ).rejects.toThrow();
+    await expect(
+      client.card({ ...card, homeUrl: "http://localhost" } as CardRequest),
+    ).rejects.toThrow();
+    await expect(client.card({ ...card, description: "removed" } as CardRequest)).rejects.toThrow();
+    await expect(client.check("")).rejects.toThrow("order number");
+    await expect(client.check("   ")).rejects.toThrow("order number");
+    await expect(client.check(".")).rejects.toThrow("order number");
+    await expect(client.check("..")).rejects.toThrow("order number");
+    expect(http).not.toHaveBeenCalled();
+  });
+
+  it("accepts references longer than the legacy card cap", async () => {
+    respond(seeds.cardAccepted);
+    await expect(
+      client.card({ ...card, reference: "corporate-reference-".repeat(3) }),
+    ).resolves.toMatchObject({ accepted: true });
+  });
+
+  it("keeps callback validation errors distinct from network failures", () => {
+    try {
+      parseCallback({ code: "bad", amount: "bad" });
+      expect.unreachable("Invalid callback must be rejected");
+    } catch (error) {
+      expect(error).not.toBeInstanceOf(NetworkException);
+      expect(error).toHaveProperty("name", "ZodError");
+    }
+  });
 });

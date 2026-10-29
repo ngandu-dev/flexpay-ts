@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased (planned 3.0.0)
+
+### Breaking changes
+
+- Replace the positional credential/environment constructor with `Client(Credential, BaseUrl, optionalFetch)`. `BaseUrl` requires exactly `payment`, `check`, and `payout` prefixes. Remove environment switches and endpoint aliases; expose frozen `productionBaseUrl` for explicit selection.
+- Use the corporate endpoint and bearer header for mobile/card collection. Serialize documented snake_case fields, remove obsolete request properties and the legacy card reference cap, and reject unknown fields. Payout wire behavior is unchanged.
+- Remove `pay()` dispatch and the generic client success helper. Initiation responses expose `accepted`; checks and callbacks expose `successful`. Move callback parsing to standalone `parseCallback` and reporting fields to `CallbackResponse`.
+- Replace status enums and raw numeric response fields with immutable `Status` objects. Preserve unknown integer codes through `.value`; expose `isSuccessful()` for code 0 and `isFailure()` for code 1. Freeze normalized responses and nested transactions.
+- JSON serialization retains the `Status` object shape, such as `{"value":0}`. Consumers that persist or forward numeric codes must map `.value` explicitly.
+- Accept only canonical `provider_reference` callback input. Strict inputs reject whitespace-only values and non-digit phone numbers; order checks reject blank values and dot segments.
+- Send POST requests once, retry only reads, honor numeric `Retry-After` delays up to two seconds, and stop retries for longer or ambiguous server waits. Abort each attempt after 30 seconds, close unfinished responses, and reject redirects without following them. A body timeout cannot bypass a known HTTP rejection or server wait. Normalize malformed JSON and response structures to transport errors without provider bodies or unsafe parser causes.
+
+### Added
+
+- Separate configuration, status, request, response, and transport responsibilities while keeping the public package interface explicit.
+- Deterministic contract seeds, provider-observed rejection fixtures, and tests for endpoint isolation, exact wire fields, immutable outcomes, validation, deadlines, redirects, retries, and error handling.
+- An anonymized existing-order check fixture verifies lookup code 0, nested status 4, numeric amount normalization, and an omitted nested order number. The observed message described that card order as declined; status 4 retains no global mapping. Paid status-0 and pending transactions remain unverified.
+- Preserve the documented `callback_url` serialization after controlled alias probes. Those rejection-only observations support input recognition, not successful collection or callback delivery.
+- Move migration instructions and before/after examples to [UPGRADE_3.0.0.md](UPGRADE_3.0.0.md), and include the guide in the npm package. Keep current API examples and the design walkthrough in the README. Include all source modules in coverage and keep generated reports out of formatting and version control.
+
+### Security
+
+- Update Zod to 4.6.7 and Vitest/coverage to 5.0.5, clearing the dependency audit findings.
+
+The major Changeset remains pending for review. No version, tag, or package has been published.
+
 ## 2.0.5
 
 ### Patch Changes
