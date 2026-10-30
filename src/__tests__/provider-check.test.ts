@@ -1,6 +1,6 @@
 import { expect, it, vi } from "vitest";
 
-import { Client, Status, productionBaseUrl } from "../index";
+import { BaseUrl, Client, Credential, Status } from "../index";
 import observed from "./fixtures/provider-existing-order.json";
 
 it("parses an observed existing-order lookup without treating its status 4 as payment success", async () => {
@@ -11,17 +11,16 @@ it("parses an observed existing-order lookup without treating its status 4 as pa
     }),
   );
   const client = new Client(
-    { merchant: "TESTMERCHANT", token: "test-token" },
-    productionBaseUrl,
+    new Credential({ merchant: "TESTMERCHANT", token: "test-token" }),
+    BaseUrl.production(),
     http,
   );
   const response = await client.check(observed.context.orderNumber);
-
   expect(response.code).toBeInstanceOf(Status);
   expect(response.code.value).toBe(0);
   expect(response.code.isSuccessful()).toBe(true);
   expect(response.message).toBe(observed.response.message);
-  expect(response.successful).toBe(false);
+  expect(response.isSuccessful()).toBe(false);
   expect(response.transaction).toEqual({
     reference: "OBSERVED-CARD-ORDER",
     amount: 1,

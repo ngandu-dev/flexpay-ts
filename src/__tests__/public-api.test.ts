@@ -1,68 +1,84 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
+import { z } from "zod";
 
 import * as api from "../index";
 import {
-  type BaseUrl,
-  BaseUrlSchema,
-  type CallbackResponse,
+  BaseUrl,
+  type BaseUrlInput,
+  CallbackResponse,
   CallbackResponseSchema,
-  type CardRequest,
-  type CardResponse,
-  type CheckResponse,
+  CardRequest,
+  type CardRequestInput,
+  CardResponse,
+  CheckResponse,
   Client,
-  type Credential,
-  CredentialSchema,
+  Credential,
+  type CredentialInput,
   type Currency,
-  type MobileRequest,
-  type MobileResponse,
-  type PayoutRequest,
-  type PayoutResponse,
+  CurrencySchema,
+  MobileRequest,
+  type MobileRequestInput,
+  MobileResponse,
+  PayoutRequest,
+  type PayoutRequestInput,
+  PayoutResponse,
   Status,
   StatusSchema,
-  type Transaction,
-  parseCallback,
-  productionBaseUrl,
+  Transaction,
 } from "../index";
 
 describe("public API", () => {
-  it("exports explicit configuration, operations, and callback parsing", () => {
-    expect(Client).toBeTypeOf("function");
-    expect(BaseUrlSchema.parse(productionBaseUrl)).toEqual(productionBaseUrl);
-    expect(CredentialSchema.parse({ merchant: "TEST", token: "test-token" })).toBeDefined();
-    expect(CallbackResponseSchema).toBeDefined();
-    expect(parseCallback).toBeTypeOf("function");
-    expect(api).not.toHaveProperty("Environment");
-    expect(api).not.toHaveProperty("Type");
+  it("exports operation objects without compatibility aliases", () => {
+    for (const value of [
+      Client,
+      BaseUrl,
+      Credential,
+      MobileRequest,
+      CardRequest,
+      PayoutRequest,
+      MobileResponse,
+      CardResponse,
+      PayoutResponse,
+      CheckResponse,
+      CallbackResponse,
+      Transaction,
+    ]) {
+      expect(value).toBeTypeOf("function");
+    }
+    for (const removed of ["Environment", "Type", "productionBaseUrl", "parseCallback"]) {
+      expect(api).not.toHaveProperty(removed);
+    }
     expect(Client.prototype).not.toHaveProperty("pay");
     expect(Client.prototype).not.toHaveProperty("isSuccessful");
     expect(Client.prototype).not.toHaveProperty("handleCallback");
+    expect(CallbackResponse.fromPayload({ code: "0" })).toBeInstanceOf(CallbackResponse);
   });
 
-  it("exports schema-derived readonly vocabulary with Status-only fields", () => {
+  it("retains schema-inferred inputs and Status-only fields", () => {
+    expectTypeOf<Currency>().toEqualTypeOf<z.infer<typeof CurrencySchema>>();
     expectTypeOf<Currency>().toEqualTypeOf<"USD" | "CDF">();
-    expectTypeOf<BaseUrl>().toEqualTypeOf<
+    expectTypeOf<BaseUrlInput>().toEqualTypeOf<
       Readonly<{ payment: string; check: string; payout: string }>
     >();
-    expectTypeOf<Credential>().toEqualTypeOf<Readonly<{ merchant: string; token: string }>>();
+    expectTypeOf<CredentialInput>().toEqualTypeOf<Readonly<{ merchant: string; token: string }>>();
     expectTypeOf<MobileResponse["code"]>().toEqualTypeOf<Status>();
     expectTypeOf<CardResponse["code"]>().toEqualTypeOf<Status>();
     expectTypeOf<PayoutResponse["code"]>().toEqualTypeOf<Status>();
     expectTypeOf<CallbackResponse["code"]>().toEqualTypeOf<Status>();
     expectTypeOf<CheckResponse["code"]>().toEqualTypeOf<Status>();
     expectTypeOf<Transaction["status"]>().toEqualTypeOf<Status>();
-    expectTypeOf<MobileResponse["accepted"]>().toEqualTypeOf<boolean>();
-    expectTypeOf<CallbackResponse["successful"]>().toEqualTypeOf<boolean>();
-    expectTypeOf<CheckResponse["successful"]>().toEqualTypeOf<boolean>();
-    expectTypeOf<MobileRequest>().toBeObject();
-    expectTypeOf<CardRequest>().toBeObject();
-    expectTypeOf<PayoutRequest>().toBeObject();
+    expectTypeOf<ReturnType<MobileResponse["isAccepted"]>>().toEqualTypeOf<boolean>();
+    expectTypeOf<ReturnType<CheckResponse["isSuccessful"]>>().toEqualTypeOf<boolean>();
+    expectTypeOf<z.output<typeof CallbackResponseSchema>>().toEqualTypeOf<CallbackResponse>();
+    expectTypeOf<MobileRequestInput>().toBeObject();
+    expectTypeOf<CardRequestInput>().toBeObject();
+    expectTypeOf<PayoutRequestInput>().toBeObject();
   });
 
   it.each([0, "0", 1, "1", 2, "987", -1])(
     "preserves provider code %j in immutable Status",
     (value) => {
       const status = StatusSchema.parse(value);
-
       expect(status).toBeInstanceOf(Status);
       expect(status.value).toBe(Number(value));
       expect(status.isSuccessful()).toBe(Number(value) === 0);

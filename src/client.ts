@@ -1,30 +1,10 @@
-import { type BaseUrl, BaseUrlSchema, type Credential, CredentialSchema } from "./configuration";
-import {
-  type CardRequest,
-  CardRequestSchema,
-  type MobileRequest,
-  MobileRequestSchema,
-  type PayoutRequest,
-  PayoutRequestSchema,
-  cardPayload,
-  mobilePayload,
-  payoutPayload,
-} from "./requests";
-import {
-  type CardResponse,
-  CardResponseSchema,
-  type CheckResponse,
-  CheckResponseSchema,
-  type MobileResponse,
-  MobileResponseSchema,
-  type PayoutResponse,
-  PayoutResponseSchema,
-} from "./responses";
+import { BaseUrl, Credential } from "./configuration";
+import { CardRequest, MobileRequest, PayoutRequest } from "./requests";
+import { CardResponse, CheckResponse, MobileResponse, PayoutResponse } from "./responses";
 import { HttpTransport } from "./transport";
 
 /** Coordinates explicit payment operations using validated configuration and the HTTP transport. */
 export class Client {
-  private readonly merchant: string;
   private readonly baseUrl: BaseUrl;
   private readonly transport: HttpTransport;
 
@@ -33,42 +13,50 @@ export class Client {
     baseUrl: BaseUrl,
     fetch: typeof globalThis.fetch = globalThis.fetch,
   ) {
-    const validatedCredential = CredentialSchema.parse(credential);
-    this.merchant = validatedCredential.merchant;
-    this.baseUrl = BaseUrlSchema.parse(baseUrl);
-    this.transport = new HttpTransport(validatedCredential.token, fetch);
+    if (!(credential instanceof Credential) || !(baseUrl instanceof BaseUrl)) {
+      throw new TypeError("Client requires Credential and BaseUrl instances");
+    }
+
+    this.baseUrl = baseUrl;
+    this.transport = new HttpTransport(credential, fetch);
   }
 
   async mobile(request: MobileRequest): Promise<MobileResponse> {
-    const body = mobilePayload(MobileRequestSchema.parse(request), this.merchant);
+    if (!(request instanceof MobileRequest)) {
+      throw new TypeError("mobile requires a MobileRequest instance");
+    }
 
     return this.transport.request(
       "POST",
       `${this.baseUrl.payment}/paymentService`,
-      MobileResponseSchema,
-      body,
+      MobileResponse.schema,
+      request.toPayload(),
     );
   }
 
   async card(request: CardRequest): Promise<CardResponse> {
-    const body = cardPayload(CardRequestSchema.parse(request), this.merchant);
+    if (!(request instanceof CardRequest)) {
+      throw new TypeError("card requires a CardRequest instance");
+    }
 
     return this.transport.request(
       "POST",
       `${this.baseUrl.payment}/paymentService`,
-      CardResponseSchema,
-      body,
+      CardResponse.schema,
+      request.toPayload(),
     );
   }
 
   async payout(request: PayoutRequest): Promise<PayoutResponse> {
-    const body = payoutPayload(PayoutRequestSchema.parse(request), this.merchant);
+    if (!(request instanceof PayoutRequest)) {
+      throw new TypeError("payout requires a PayoutRequest instance");
+    }
 
     return this.transport.request(
       "POST",
       `${this.baseUrl.payout}/merchantPayOutService`,
-      PayoutResponseSchema,
-      body,
+      PayoutResponse.schema,
+      request.toPayload(),
     );
   }
 
@@ -85,7 +73,7 @@ export class Client {
     return this.transport.request(
       "GET",
       `${this.baseUrl.check}/check/${encodeURIComponent(orderNumber)}`,
-      CheckResponseSchema,
+      CheckResponse.schema,
     );
   }
 }

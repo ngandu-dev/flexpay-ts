@@ -17,13 +17,7 @@ export const BaseUrlSchema = z
   .readonly();
 
 /** Three explicit versioned endpoint prefixes, without the service path. */
-export type BaseUrl = z.infer<typeof BaseUrlSchema>;
-
-export const productionBaseUrl: BaseUrl = Object.freeze({
-  payment: "https://corporateapi.flexpay.cd/api/rest/v1",
-  check: "https://apicheck.flexpaie.com/api/rest/v1",
-  payout: "https://backend.flexpay.cd/api/rest/v1",
-});
+export type BaseUrlInput = z.infer<typeof BaseUrlSchema>;
 
 export const CredentialSchema = z
   .strictObject({
@@ -34,7 +28,55 @@ export const CredentialSchema = z
   })
   .readonly();
 
-export type Credential = z.infer<typeof CredentialSchema>;
+export type CredentialInput = z.infer<typeof CredentialSchema>;
+
+/** Validates and owns the three explicit service prefixes used by Client. */
+export class BaseUrl {
+  readonly #data: BaseUrlInput;
+
+  constructor(input: BaseUrlInput) {
+    this.#data = BaseUrlSchema.parse(input);
+    Object.freeze(this);
+  }
+
+  static production(): BaseUrl {
+    return new BaseUrl({
+      payment: "https://corporateapi.flexpay.cd/api/rest/v1",
+      check: "https://apicheck.flexpaie.com/api/rest/v1",
+      payout: "https://backend.flexpay.cd/api/rest/v1",
+    });
+  }
+
+  get payment() {
+    return this.#data.payment;
+  }
+
+  get check() {
+    return this.#data.check;
+  }
+
+  get payout() {
+    return this.#data.payout;
+  }
+}
+
+/** Keeps immutable merchant credentials for the authenticated transport. */
+export class Credential {
+  readonly #data: CredentialInput;
+
+  constructor(input: CredentialInput) {
+    this.#data = CredentialSchema.parse(input);
+    Object.freeze(this);
+  }
+
+  get merchant() {
+    return this.#data.merchant;
+  }
+
+  get token() {
+    return this.#data.token;
+  }
+}
 
 function isEndpointPrefix(value: string): boolean {
   try {

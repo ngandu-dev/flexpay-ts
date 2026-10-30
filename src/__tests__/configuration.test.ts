@@ -1,28 +1,26 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { BaseUrlSchema, Client, CredentialSchema, productionBaseUrl } from "../index";
+import { BaseUrl, BaseUrlSchema, Client, Credential, CredentialSchema } from "../index";
 
 const local = {
   payment: " http://localhost:8080/payment/api/rest/v1/// ",
   check: "http://[::1]:8080/check/api/rest/v1/",
   payout: "http://localhost:8080/payout/api/rest/v1/",
 };
-
 describe("explicit client configuration", () => {
   it("exports frozen production prefixes without selecting them implicitly", () => {
-    expect(productionBaseUrl).toEqual({
+    expect(BaseUrl.production()).toMatchObject({
       payment: "https://corporateapi.flexpay.cd/api/rest/v1",
       check: "https://apicheck.flexpaie.com/api/rest/v1",
       payout: "https://backend.flexpay.cd/api/rest/v1",
     });
-    expect(Object.isFrozen(productionBaseUrl)).toBe(true);
+    expect(Object.isFrozen(BaseUrl.production())).toBe(true);
     expect(() => BaseUrlSchema.parse(undefined)).toThrow();
     expect(() => BaseUrlSchema.parse({ payment: local.payment, check: local.check })).toThrow();
   });
 
   it("normalizes and freezes all three prefixes", () => {
     const config = BaseUrlSchema.parse(local);
-
     expect(config).toEqual({
       payment: "http://localhost:8080/payment/api/rest/v1",
       check: "http://[::1]:8080/check/api/rest/v1",
@@ -62,25 +60,31 @@ describe("explicit client configuration", () => {
 
   it("validates and freezes credentials at construction", () => {
     const credential = CredentialSchema.parse({ merchant: "TESTMERCHANT", token: "test-token" });
-
     expect(Object.isFrozen(credential)).toBe(true);
-    expect(() => new Client({ merchant: "", token: "test-token" }, local)).toThrow();
-    expect(() => new Client({ merchant: "TESTMERCHANT", token: "" }, local)).toThrow();
-    expect(() => new Client({ merchant: "  ", token: "test-token" }, local)).toThrow();
-    expect(() => new Client({ merchant: "TESTMERCHANT", token: "  " }, local)).toThrow();
+    expect(
+      () => new Client(new Credential({ merchant: "", token: "test-token" }), new BaseUrl(local)),
+    ).toThrow();
+    expect(
+      () => new Client(new Credential({ merchant: "TESTMERCHANT", token: "" }), new BaseUrl(local)),
+    ).toThrow();
+    expect(
+      () => new Client(new Credential({ merchant: "  ", token: "test-token" }), new BaseUrl(local)),
+    ).toThrow();
+    expect(
+      () =>
+        new Client(new Credential({ merchant: "TESTMERCHANT", token: "  " }), new BaseUrl(local)),
+    ).toThrow();
   });
 
   it("keeps immutable configuration snapshots when caller objects change", async () => {
     const credential = { merchant: "TESTMERCHANT", token: "test-token" };
     const urls = { ...local };
     const http = vi.fn().mockResolvedValue(Response.json({ code: "1" }));
-    const client = new Client(credential, urls, http);
+    const client = new Client(new Credential(credential), new BaseUrl(urls), http);
     credential.token = "changed-token";
     credential.merchant = "CHANGED";
     urls.check = "http://localhost:9999";
-
     await client.check("order");
-
     expect(http).toHaveBeenCalledWith(
       "http://[::1]:8080/check/api/rest/v1/check/order",
       expect.objectContaining({

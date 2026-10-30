@@ -1,15 +1,19 @@
 import { type Mock, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 
 import {
-  type CardRequest,
+  BaseUrl,
+  CallbackResponse,
+  CardRequest,
+  type CardRequestInput,
   type CardResponse,
   Client,
-  type MobileRequest,
+  Credential,
+  MobileRequest,
+  type MobileRequestInput,
   type MobileResponse,
   NetworkException,
+  PayoutRequest,
   Status,
-  parseCallback,
-  productionBaseUrl,
 } from "../index";
 import seeds from "./fixtures/corporate.json";
 
@@ -19,8 +23,7 @@ const mobile = {
   phone: "243810000001",
   reference: "CORPORATE-SEED-001",
   callbackUrl: "http://localhost:9000/callback",
-} satisfies MobileRequest;
-
+} satisfies MobileRequestInput;
 const card = {
   amount: 10,
   currency: "USD",
@@ -29,15 +32,18 @@ const card = {
   approveUrl: "http://localhost:9000/approve",
   cancelUrl: "http://localhost:9000/cancel",
   declineUrl: "http://localhost:9000/decline",
-} satisfies CardRequest;
-
+} satisfies CardRequestInput;
 describe("corporate client", () => {
   let client: Client;
   let http: Mock<typeof globalThis.fetch>;
 
   beforeEach(() => {
     http = vi.fn<typeof globalThis.fetch>().mockRejectedValue(new Error("Unexpected fetch"));
-    client = new Client({ merchant: "TESTMERCHANT", token: "test-token" }, productionBaseUrl, http);
+    client = new Client(
+      new Credential({ merchant: "TESTMERCHANT", token: "test-token" }),
+      BaseUrl.production(),
+      http,
+    );
   });
 
   function respond(body: unknown): void {
@@ -46,16 +52,15 @@ describe("corporate client", () => {
 
   it("sends exact mobile wire fields and reports initiation acceptance", async () => {
     respond(seeds.mobileAccepted);
-    const response = await client.mobile(mobile);
-
+    const response = await client.mobile(new MobileRequest(mobile));
     expectTypeOf(response).toEqualTypeOf<MobileResponse>();
     expect(response.code).toBeInstanceOf(Status);
-    expect(response.accepted).toBe(true);
+    expect(response.isAccepted()).toBe(true);
     expect(response.orderNumber).toBe("corporate-mobile-001");
     expect(response).not.toHaveProperty("successful");
     expect(response).not.toHaveProperty("amountCustomer");
     expect(Object.isFrozen(response)).toBe(true);
-    expect(http).toHaveBeenCalledExactlyOnceWith(`${productionBaseUrl.payment}/paymentService`, {
+    expect(http).toHaveBeenCalledExactlyOnceWith(`${BaseUrl.production().payment}/paymentService`, {
       method: "POST",
       redirect: "manual",
       signal: expect.any(AbortSignal),
@@ -78,13 +83,12 @@ describe("corporate client", () => {
 
   it("sends exact card wire fields without body credentials or legacy fields", async () => {
     respond(seeds.cardAccepted);
-    const response = await client.card(card);
-
+    const response = await client.card(new CardRequest(card));
     expectTypeOf(response).toEqualTypeOf<CardResponse>();
-    expect(response.accepted).toBe(true);
+    expect(response.isAccepted()).toBe(true);
     expect(response.url).toBe(seeds.cardAccepted.url);
     expect(http).toHaveBeenCalledWith(
-      `${productionBaseUrl.payment}/paymentService`,
+      `${BaseUrl.production().payment}/paymentService`,
       expect.objectContaining({
         body: JSON.stringify({
           merchant: "TESTMERCHANT",
@@ -104,14 +108,13 @@ describe("corporate client", () => {
   it("uses the independent check prefix and encodes the order number", async () => {
     respond(seeds.checkSucceeded);
     const response = await client.check("order/with spaces?x=#");
-
-    expect(response.successful).toBe(true);
+    expect(response.isSuccessful()).toBe(true);
     expect(response.transaction?.status).toBeInstanceOf(Status);
     expect(response.transaction?.amount).toBe(10);
     expect(response.transaction?.amountCustomer).toBe(10.2);
     expect(Object.isFrozen(response.transaction)).toBe(true);
     expect(http).toHaveBeenCalledWith(
-      `${productionBaseUrl.check}/check/order%2Fwith%20spaces%3Fx%3D%23`,
+      `${BaseUrl.production().check}/check/order%2Fwith%20spaces%3Fx%3D%23`,
       expect.objectContaining({ method: "GET", body: undefined }),
     );
   });
@@ -123,10 +126,9 @@ describe("corporate client", () => {
   ])("does not turn lookup acceptance into a %s payment success", async (_name, seed, value) => {
     respond(seed);
     const response = await client.check("order");
-
     expect(response.code.isSuccessful()).toBe(true);
     expect(response.transaction?.status.value).toBe(value);
-    expect(response.successful).toBe(false);
+    expect(response.isSuccessful()).toBe(false);
   });
 
   it.each([seeds.checkMissing, { code: "0" }, { code: "0", transaction: null }])(
@@ -134,22 +136,20 @@ describe("corporate client", () => {
     async (seed) => {
       respond(seed);
       const response = await client.check("missing");
-
       expect(response.transaction).toBeNull();
-      expect(response.successful).toBe(false);
+      expect(response.isSuccessful()).toBe(false);
     },
   );
 
   it("requires lookup success as well as transaction success", async () => {
     respond({ ...seeds.checkSucceeded, code: "1" });
-    expect((await client.check("order")).successful).toBe(false);
+    expect((await client.check("order")).isSuccessful()).toBe(false);
   });
 
   it("parses callback reporting without credentials or a client", () => {
-    const response = parseCallback(seeds.callbackSucceeded);
-
+    const response = CallbackResponse.fromPayload(seeds.callbackSucceeded);
     expect(response.code.value).toBe(0);
-    expect(response.successful).toBe(true);
+    expect(response.isSuccessful()).toBe(true);
     expect(response).toMatchObject({
       message: "",
       reference: "CORPORATE-SEED-001",
@@ -166,30 +166,32 @@ describe("corporate client", () => {
   });
 
   it("preserves nonzero callback codes without inventing a failure meaning", () => {
-    const response = parseCallback(seeds.callbackFailed);
-
+    const response = CallbackResponse.fromPayload(seeds.callbackFailed);
     expect(response.code.value).toBe(17);
     expect(response.code.isFailure()).toBe(false);
-    expect(response.successful).toBe(false);
+    expect(response.isSuccessful()).toBe(false);
   });
 
   it("reads only the canonical provider_reference callback field", () => {
     expect(
-      parseCallback({ code: "0", providerReference: "legacy-normalized" }).providerReference,
+      CallbackResponse.fromPayload({ code: "0", providerReference: "legacy-normalized" })
+        .providerReference,
     ).toBeNull();
     expect(
-      parseCallback({ code: "0", provider_reference: "wire", providerReference: "legacy" })
-        .providerReference,
+      CallbackResponse.fromPayload({
+        code: "0",
+        provider_reference: "wire",
+        providerReference: "legacy",
+      }).providerReference,
     ).toBe("wire");
   });
 
   it("does not allow mutation to make derived outcomes stale", () => {
-    const response = parseCallback(seeds.callbackSucceeded);
-
+    const response = CallbackResponse.fromPayload(seeds.callbackSucceeded);
     expect(Reflect.set(response.code, "value", 1)).toBe(false);
     expect(Reflect.set(response, "successful", false)).toBe(false);
     expect(response.code.isSuccessful()).toBe(true);
-    expect(response.successful).toBe(true);
+    expect(response.isSuccessful()).toBe(true);
   });
 
   it.each(["", " ", "not-a-number", Number.NaN, Number.POSITIVE_INFINITY])(
@@ -199,7 +201,6 @@ describe("corporate client", () => {
         ...seeds.checkSucceeded,
         transaction: { ...seeds.checkSucceeded.transaction, amount },
       });
-
       await expect(client.check("order")).rejects.toMatchObject({
         type: "invalid_response",
         status: 200,
@@ -212,20 +213,21 @@ describe("corporate client", () => {
     "reports %s rejection with no accepted collection",
     async (method) => {
       respond(seeds.rejected);
-      const response = method === "mobile" ? await client.mobile(mobile) : await client.card(card);
-
-      expect(response.accepted).toBe(false);
+      const response =
+        method === "mobile"
+          ? await client.mobile(new MobileRequest(mobile))
+          : await client.card(new CardRequest(card));
+      expect(response.isAccepted()).toBe(false);
       expect(response.orderNumber).toBeNull();
     },
   );
 
   it("preserves the legacy payout protocol at its explicit endpoint", async () => {
     respond(seeds.mobileAccepted);
-    const response = await client.payout(mobile);
-
-    expect(response.accepted).toBe(true);
+    const response = await client.payout(new PayoutRequest(mobile));
+    expect(response.isAccepted()).toBe(true);
     expect(http).toHaveBeenCalledWith(
-      `${productionBaseUrl.payout}/merchantPayOutService`,
+      `${BaseUrl.production().payout}/merchantPayOutService`,
       expect.objectContaining({
         body: JSON.stringify({
           merchant: "TESTMERCHANT",
@@ -242,20 +244,19 @@ describe("corporate client", () => {
 
   it("routes all operations through the supplied BaseUrl", async () => {
     const local = new Client(
-      { merchant: "TEST", token: "test-token" },
-      {
+      new Credential({ merchant: "TEST", token: "test-token" }),
+      new BaseUrl({
         payment: "http://localhost:8080/payments/api/rest/v1/",
         check: "http://localhost:8080/checks/api/rest/v1/",
         payout: "http://localhost:8080/payouts/api/rest/v1/",
-      },
+      }),
       http,
     );
     respond({ code: "1" });
-    await local.card(card);
-    await local.mobile(mobile);
-    await local.payout(mobile);
+    await local.card(new CardRequest(card));
+    await local.mobile(new MobileRequest(mobile));
+    await local.payout(new PayoutRequest(mobile));
     await local.check("order");
-
     expect(http.mock.calls.map(([url]) => url)).toEqual([
       "http://localhost:8080/payments/api/rest/v1/paymentService",
       "http://localhost:8080/payments/api/rest/v1/paymentService",
@@ -265,24 +266,26 @@ describe("corporate client", () => {
   });
 
   it("rejects invalid and obsolete request inputs before any HTTP call", async () => {
-    await expect(client.mobile({ ...mobile, amount: -1 })).rejects.toThrow();
-    await expect(client.mobile({ ...mobile, phone: "243" })).rejects.toThrow();
-    await expect(client.mobile({ ...mobile, phone: "abcdefghijkl" })).rejects.toThrow();
-    await expect(client.card({ ...card, reference: "   " })).rejects.toThrow();
-    await expect(client.mobile({ ...mobile, callbackUrl: "   " })).rejects.toThrow();
-    await expect(client.card({ ...card, approveUrl: "   " })).rejects.toThrow();
-    await expect(client.card({ ...card, reference: "" })).rejects.toThrow();
-    await expect(client.payout({ ...mobile, amount: 0 })).rejects.toThrow();
-    await expect(
-      client.mobile({ ...mobile, description: "removed" } as MobileRequest),
-    ).rejects.toThrow();
-    await expect(
-      client.mobile({ ...mobile, approveUrl: card.approveUrl } as MobileRequest),
-    ).rejects.toThrow();
-    await expect(
-      client.card({ ...card, homeUrl: "http://localhost" } as CardRequest),
-    ).rejects.toThrow();
-    await expect(client.card({ ...card, description: "removed" } as CardRequest)).rejects.toThrow();
+    expect(() => new MobileRequest({ ...mobile, amount: -1 })).toThrow();
+    expect(() => new MobileRequest({ ...mobile, phone: "243" })).toThrow();
+    expect(() => new MobileRequest({ ...mobile, phone: "abcdefghijkl" })).toThrow();
+    expect(() => new CardRequest({ ...card, reference: "   " })).toThrow();
+    expect(() => new MobileRequest({ ...mobile, callbackUrl: "   " })).toThrow();
+    expect(() => new CardRequest({ ...card, approveUrl: "   " })).toThrow();
+    expect(() => new CardRequest({ ...card, reference: "" })).toThrow();
+    expect(() => new PayoutRequest({ ...mobile, amount: 0 })).toThrow();
+    expect(
+      () => new MobileRequest({ ...mobile, description: "removed" } as MobileRequestInput),
+    ).toThrow();
+    expect(
+      () => new MobileRequest({ ...mobile, approveUrl: card.approveUrl } as MobileRequestInput),
+    ).toThrow();
+    expect(
+      () => new CardRequest({ ...card, homeUrl: "http://localhost" } as CardRequestInput),
+    ).toThrow();
+    expect(
+      () => new CardRequest({ ...card, description: "removed" } as CardRequestInput),
+    ).toThrow();
     await expect(client.check("")).rejects.toThrow("order number");
     await expect(client.check("   ")).rejects.toThrow("order number");
     await expect(client.check(".")).rejects.toThrow("order number");
@@ -292,14 +295,15 @@ describe("corporate client", () => {
 
   it("accepts references longer than the legacy card cap", async () => {
     respond(seeds.cardAccepted);
-    await expect(
-      client.card({ ...card, reference: "corporate-reference-".repeat(3) }),
-    ).resolves.toMatchObject({ accepted: true });
+    const response = await client.card(
+      new CardRequest({ ...card, reference: "corporate-reference-".repeat(3) }),
+    );
+    expect(response.isAccepted()).toBe(true);
   });
 
   it("keeps callback validation errors distinct from network failures", () => {
     try {
-      parseCallback({ code: "bad", amount: "bad" });
+      CallbackResponse.fromPayload({ code: "bad", amount: "bad" });
       expect.unreachable("Invalid callback must be rejected");
     } catch (error) {
       expect(error).not.toBeInstanceOf(NetworkException);

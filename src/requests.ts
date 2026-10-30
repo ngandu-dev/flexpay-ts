@@ -33,46 +33,141 @@ export const PayoutRequestSchema = BaseRequestSchema.extend({
   phone: z.string().regex(/^\d{12}$/, "The phone number must contain 12 digits, eg: 243123456789"),
 }).readonly();
 
-export type MobileRequest = z.infer<typeof MobileRequestSchema>;
+export type MobileRequestInput = z.input<typeof MobileRequestSchema>;
 
-export type CardRequest = z.infer<typeof CardRequestSchema>;
+export type CardRequestInput = z.input<typeof CardRequestSchema>;
 
-export type PayoutRequest = z.infer<typeof PayoutRequestSchema>;
+export type PayoutRequestInput = z.input<typeof PayoutRequestSchema>;
 
-export function mobilePayload(request: MobileRequest, merchant: string) {
-  return {
-    merchant,
-    type: "1",
-    amount: request.amount,
-    currency: request.currency,
-    phone: request.phone,
-    reference: request.reference,
-    callback_url: request.callbackUrl,
-  };
+/** Validates mobile inputs and encodes the credential-free provider payload. */
+export class MobileRequest {
+  readonly #data: MobileRequestInput;
+
+  constructor(input: MobileRequestInput) {
+    this.#data = MobileRequestSchema.parse(input);
+    Object.freeze(this);
+  }
+
+  get amount() {
+    return this.#data.amount;
+  }
+
+  get reference() {
+    return this.#data.reference;
+  }
+
+  get currency() {
+    return this.#data.currency;
+  }
+
+  get callbackUrl() {
+    return this.#data.callbackUrl;
+  }
+
+  get phone() {
+    return this.#data.phone;
+  }
+
+  toPayload() {
+    return {
+      type: "1",
+      amount: this.amount,
+      currency: this.currency,
+      phone: this.phone,
+      reference: this.reference,
+      callback_url: this.callbackUrl,
+    };
+  }
 }
 
-export function cardPayload(request: CardRequest, merchant: string) {
-  return {
-    merchant,
-    type: "2",
-    amount: request.amount,
-    currency: request.currency,
-    reference: request.reference,
-    callback_url: request.callbackUrl,
-    approve_url: request.approveUrl,
-    cancel_url: request.cancelUrl,
-    decline_url: request.declineUrl,
-  };
+/** Validates card inputs and encodes the credential-free provider payload. */
+export class CardRequest {
+  readonly #data: CardRequestInput;
+
+  constructor(input: CardRequestInput) {
+    this.#data = CardRequestSchema.parse(input);
+    Object.freeze(this);
+  }
+
+  get amount() {
+    return this.#data.amount;
+  }
+
+  get reference() {
+    return this.#data.reference;
+  }
+
+  get currency() {
+    return this.#data.currency;
+  }
+
+  get callbackUrl() {
+    return this.#data.callbackUrl;
+  }
+
+  get approveUrl() {
+    return this.#data.approveUrl;
+  }
+
+  get cancelUrl() {
+    return this.#data.cancelUrl;
+  }
+
+  get declineUrl() {
+    return this.#data.declineUrl;
+  }
+
+  toPayload() {
+    return {
+      type: "2",
+      amount: this.amount,
+      currency: this.currency,
+      reference: this.reference,
+      callback_url: this.callbackUrl,
+      approve_url: this.approveUrl,
+      cancel_url: this.cancelUrl,
+      decline_url: this.declineUrl,
+    };
+  }
 }
 
-export function payoutPayload(request: PayoutRequest, merchant: string) {
-  return {
-    merchant,
-    type: 1,
-    amount: request.amount,
-    currency: request.currency,
-    phone: request.phone,
-    reference: request.reference,
-    callbackUrl: request.callbackUrl,
-  };
+/** Validates payout inputs and encodes the credential-free provider payload. */
+export class PayoutRequest {
+  readonly #data: PayoutRequestInput;
+
+  constructor(input: PayoutRequestInput) {
+    this.#data = PayoutRequestSchema.parse(input);
+    Object.freeze(this);
+  }
+
+  get amount() {
+    return this.#data.amount;
+  }
+
+  get reference() {
+    return this.#data.reference;
+  }
+
+  get currency() {
+    return this.#data.currency;
+  }
+
+  get callbackUrl() {
+    return this.#data.callbackUrl;
+  }
+
+  get phone() {
+    return this.#data.phone;
+  }
+
+  toPayload() {
+    return {
+      type: 1,
+      amount: this.amount,
+      currency: this.currency,
+      phone: this.phone,
+      reference: this.reference,
+      callbackUrl: this.callbackUrl,
+    };
+  }
 }

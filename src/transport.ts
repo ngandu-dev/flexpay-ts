@@ -1,5 +1,6 @@
 import type { z } from "zod";
 
+import type { Credential } from "./configuration";
 import { NetworkException } from "./exception";
 
 type AttemptResult<T> =
@@ -9,7 +10,7 @@ type AttemptResult<T> =
 /** Owns authenticated HTTP requests, response validation, and bounded read retries. */
 export class HttpTransport {
   constructor(
-    private readonly token: string,
+    private readonly credential: Credential,
     private readonly fetch: typeof globalThis.fetch,
   ) {}
 
@@ -17,7 +18,7 @@ export class HttpTransport {
     method: "GET" | "POST",
     url: string,
     schema: S,
-    body?: unknown,
+    body?: Record<string, unknown>,
   ): Promise<z.output<S>> {
     const retries = method === "GET" ? 3 : 0;
 
@@ -41,7 +42,7 @@ export class HttpTransport {
     method: "GET" | "POST",
     url: string,
     schema: S,
-    body?: unknown,
+    body?: Record<string, unknown>,
   ): Promise<AttemptResult<z.output<S>>> {
     const controller = new AbortController();
     const deadline = setTimeout(() => controller.abort(), 30_000);
@@ -54,10 +55,13 @@ export class HttpTransport {
         signal: controller.signal,
         headers: {
           Accept: "application/json",
-          Authorization: `Bearer ${this.token}`,
+          Authorization: `Bearer ${this.credential.token}`,
           "Content-Type": "application/json",
         },
-        body: method === "POST" ? JSON.stringify(body) : undefined,
+        body:
+          method === "POST"
+            ? JSON.stringify({ merchant: this.credential.merchant, ...body })
+            : undefined,
       });
 
       if (response.status >= 500 && response.status <= 599) {

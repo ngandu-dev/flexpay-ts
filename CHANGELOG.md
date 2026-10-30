@@ -1,5 +1,13 @@
 # Changelog
 
+## 4.0.0
+
+### Breaking changes
+
+- Replace plain configuration and operation inputs with immutable Credential, BaseUrl and request classes. Move acceptance and completion decisions to response methods, and replace parseCallback with CallbackResponse.fromPayload. Keep schema-inferred input types, composable response schemas, Status-only codes, typed async operations and the existing provider wire protocol. See UPGRADE_4.0.0.md for migration from versions 2 and 3.
+
+  Align the PHP and TypeScript README structure and examples, using version 4 throughout. Remove the design, provider evidence and response errors sections from both READMEs.
+
 ## 3.0.0
 
 ### Breaking changes

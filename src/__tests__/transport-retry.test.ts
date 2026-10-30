@@ -1,6 +1,14 @@
 import { type Mock, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { Client, ServerException, productionBaseUrl } from "../index";
+import {
+  BaseUrl,
+  CardRequest,
+  Client,
+  Credential,
+  MobileRequest,
+  PayoutRequest,
+  ServerException,
+} from "../index";
 import seeds from "./fixtures/corporate.json";
 
 describe("provider retry instructions", () => {
@@ -9,7 +17,11 @@ describe("provider retry instructions", () => {
 
   beforeEach(() => {
     http = vi.fn<typeof globalThis.fetch>();
-    client = new Client({ merchant: "TESTMERCHANT", token: "test-token" }, productionBaseUrl, http);
+    client = new Client(
+      new Credential({ merchant: "TESTMERCHANT", token: "test-token" }),
+      BaseUrl.production(),
+      http,
+    );
     vi.useFakeTimers();
   });
 
@@ -23,9 +35,10 @@ describe("provider retry instructions", () => {
         Response.json(null, { status: 503, headers: { "Retry-After": String(seconds) } }),
       )
       .mockResolvedValueOnce(Response.json(seeds.checkSucceeded));
-    const assertion = expect(client.check("order")).resolves.toMatchObject({ successful: true });
-
-    await vi.advanceTimersByTimeAsync(seconds * 1_000 - 1);
+    const assertion = expect(
+      client.check("order").then((response) => response.isSuccessful()),
+    ).resolves.toBe(true);
+    await vi.advanceTimersByTimeAsync(seconds * 1000 - 1);
     expect(http).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
     await assertion;
@@ -40,8 +53,9 @@ describe("provider retry instructions", () => {
       .mockResolvedValueOnce(Response.json(null, { status: 503, headers: { "Retry-After": "1" } }))
       .mockResolvedValueOnce(Response.json(seeds.checkSucceeded));
     const started = Date.now();
-    const assertion = expect(client.check("order")).resolves.toMatchObject({ successful: true });
-
+    const assertion = expect(
+      client.check("order").then((response) => response.isSuccessful()),
+    ).resolves.toBe(true);
     await vi.advanceTimersByTimeAsync(499);
     expect(http).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(1);
@@ -50,12 +64,12 @@ describe("provider retry instructions", () => {
     expect(http).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(1);
     expect(http).toHaveBeenCalledTimes(3);
-    await vi.advanceTimersByTimeAsync(1_999);
+    await vi.advanceTimersByTimeAsync(1999);
     expect(http).toHaveBeenCalledTimes(3);
     await vi.advanceTimersByTimeAsync(1);
     await assertion;
     expect(http).toHaveBeenCalledTimes(4);
-    expect(Date.now() - started).toBe(3_500);
+    expect(Date.now() - started).toBe(3500);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -66,7 +80,6 @@ describe("provider retry instructions", () => {
         Response.json(null, { status: 503, headers: { "Retry-After": retryAfter } }),
       );
       const result = client.check("order");
-
       await expect(result).rejects.toBeInstanceOf(ServerException);
       await expect(result).rejects.toMatchObject({
         type: "http_error",
@@ -88,7 +101,6 @@ describe("provider retry instructions", () => {
       }),
     );
     const result = client.check("order");
-
     await expect(result).rejects.toBeInstanceOf(ServerException);
     await expect(result).rejects.toMatchObject({ type: "invalid_response", status: 503 });
     await expect(result).rejects.not.toThrow("private upstream response");
@@ -102,11 +114,10 @@ describe("provider retry instructions", () => {
     );
     const started = Date.now();
     const assertion = expect(client.check("order")).rejects.toBeInstanceOf(ServerException);
-
     await vi.runAllTimersAsync();
     await assertion;
     expect(http).toHaveBeenCalledTimes(4);
-    expect(Date.now() - started).toBe(6_000);
+    expect(Date.now() - started).toBe(6000);
     expect(vi.getTimerCount()).toBe(0);
   });
 
@@ -122,14 +133,17 @@ describe("provider retry instructions", () => {
       };
       const result =
         method === "card"
-          ? client.card({
-              ...common,
-              approveUrl: "https://merchant.invalid/approve",
-              cancelUrl: "https://merchant.invalid/cancel",
-              declineUrl: "https://merchant.invalid/decline",
-            })
-          : client[method]({ ...common, phone: "243810000001" });
-
+          ? client.card(
+              new CardRequest({
+                ...common,
+                approveUrl: "https://merchant.invalid/approve",
+                cancelUrl: "https://merchant.invalid/cancel",
+                declineUrl: "https://merchant.invalid/decline",
+              }),
+            )
+          : method === "mobile"
+            ? client.mobile(new MobileRequest({ ...common, phone: "243810000001" }))
+            : client.payout(new PayoutRequest({ ...common, phone: "243810000001" }));
       await expect(result).rejects.toBeInstanceOf(ServerException);
       expect(http).toHaveBeenCalledTimes(1);
       expect(vi.getTimerCount()).toBe(0);
