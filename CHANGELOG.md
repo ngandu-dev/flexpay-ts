@@ -1,5 +1,12 @@
 # Changelog
 
+## 4.0.1
+
+### Added
+
+- Add `BaseUrl.sandbox(url)` to use one sandbox prefix for payments, checks, and payouts.
+- Document production and sandbox configuration consistently with the PHP client.
+
 ## 4.0.0
 
 ### Breaking changes

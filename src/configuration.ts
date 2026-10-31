@@ -47,6 +47,11 @@ export class BaseUrl {
     });
   }
 
+  /** Uses one FlexPay sandbox prefix for payment, check, and payout. */
+  static sandbox(url: string): BaseUrl {
+    return new BaseUrl({ payment: url, check: url, payout: url });
+  }
+
   get payment() {
     return this.#data.payment;
   }

@@ -19,6 +19,15 @@ describe("explicit client configuration", () => {
     expect(() => BaseUrlSchema.parse({ payment: local.payment, check: local.check })).toThrow();
   });
 
+  it("uses one validated sandbox prefix for all services", () => {
+    expect(BaseUrl.sandbox("http://localhost:8080/api/rest/v1/")).toMatchObject({
+      payment: "http://localhost:8080/api/rest/v1",
+      check: "http://localhost:8080/api/rest/v1",
+      payout: "http://localhost:8080/api/rest/v1",
+    });
+    expect(() => BaseUrl.sandbox("/relative")).toThrow("Base URLs");
+  });
+
   it("normalizes and freezes all three prefixes", () => {
     const config = BaseUrlSchema.parse(local);
     expect(config).toEqual({

@@ -33,16 +33,13 @@ const credential = new Credential({ merchant: "MERCHANT_CODE", token: "YOUR_TOKE
 const client = new Client(credential, BaseUrl.production());
 ```
 
-For a simulator, supply all three prefixes in a `BaseUrl` instance:
+For sandbox integrations, use the [FlexPay sandbox](https://github.com/ngandu-dev/flexpay-sandbox) and
+pass its deployment URL to `BaseUrl.sandbox()`:
 
 ```ts
-const localClient = new Client(
+const sandboxClient = new Client(
   new Credential({ merchant: "TESTMERCHANT", token: "test-token" }),
-  new BaseUrl({
-    payment: "http://localhost:8080/api/rest/v1",
-    check: "http://localhost:8080/api/rest/v1",
-    payout: "http://localhost:8080/api/rest/v1",
-  }),
+  BaseUrl.sandbox("https://your-flexpay-sandbox.example/api/rest/v1"),
 );
 ```
 
