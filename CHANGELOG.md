@@ -1,5 +1,11 @@
 # Changelog
 
+## 4.0.2
+
+### Patch Changes
+
+- Update the locked development dependency graph to resolve security advisories in Vite and semver. Runtime dependencies are unchanged.
+
 ## 4.0.1
 
 ### Added
